@@ -1,0 +1,44 @@
+const { Pool } = require('pg');
+const { nanoid } = require('nanoid');
+const NotFoundError = require('../exceptions/NotFoundError');
+const AuthorizationError = require('../exceptions/AuthorizationError');
+
+class CollaborationsService {
+  constructor(usersService) {
+    this._pool = new Pool();
+    this._usersService = usersService;
+  }
+
+  async addCollaboration(playlistId, userId) {
+    await this._usersService.getUserById(userId);
+
+    const id = `collab-${nanoid(16)}`;
+    const query = {
+      text: 'INSERT INTO collaborations VALUES($1, $2, $3) RETURNING id',
+      values: [id, playlistId, userId],
+    };
+    const result = await this._pool.query(query);
+    if (!result.rows[0].id) throw new Error('Kolaborasi gagal ditambahkan');
+    return result.rows[0].id;
+  }
+
+  async deleteCollaboration(playlistId, userId) {
+    const query = {
+      text: 'DELETE FROM collaborations WHERE playlist_id = $1 AND user_id = $2 RETURNING id',
+      values: [playlistId, userId],
+    };
+    const result = await this._pool.query(query);
+    if (!result.rows.length) throw new NotFoundError('Kolaborasi gagal dihapus. Id tidak ditemukan');
+  }
+
+  async verifyCollaborator(playlistId, userId) {
+    const query = {
+      text: 'SELECT id FROM collaborations WHERE playlist_id = $1 AND user_id = $2',
+      values: [playlistId, userId],
+    };
+    const result = await this._pool.query(query);
+    if (!result.rows.length) throw new AuthorizationError('Anda tidak berhak mengakses resource ini');
+  }
+}
+
+module.exports = CollaborationsService;
